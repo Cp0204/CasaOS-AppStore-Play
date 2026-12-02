@@ -1,0 +1,64 @@
+name: c0mpute
+services:
+  c0mpute:
+    image: ghcr.io/profullstack/c0mpute-worker:latest
+    container_name: c0mpute
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      C0MPUTE_REF: casaos-play
+    ports:
+      - target: 8080
+        published: "8737"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/c0mpute/data
+        target: /data
+    x-casaos:
+      envs:
+        - container: C0MPUTE_REF
+          description:
+            en_US: Install source shown on c0mpute.com/nodes (counts nodes per app store, no payout)
+      ports:
+        - container: "8080"
+          description:
+            en_US: Status page (no login, keep it on your LAN)
+      volumes:
+        - container: /data
+          description:
+            en_US: Node identity keys, config, downloaded runtimes and models, storage shards
+
+x-casaos:
+  id: com.cp0204.c0mpute
+  architectures:
+    - amd64
+    - arm64
+  main: c0mpute
+  store_app_id: c0mpute
+  category: Network
+  author: Profullstack
+  developer: Profullstack
+  icon: https://cdn.jsdelivr.net/gh/Cp0204/CasaOS-AppStore-Play@main/Apps/c0mpute/icon.png
+  screenshot_link:
+    - https://cdn.jsdelivr.net/gh/Cp0204/CasaOS-AppStore-Play@main/Apps/c0mpute/screenshot-1.png
+  description:
+    en_US: |
+      c0mpute is an open, peer-to-peer compute network. This app runs a c0mpute node on your device so it can pick up jobs from the network: chat inference on open-weight models, speech, transcription, image and video generation, storage and site hosting.
+
+      The node runs jobs from other people on your hardware, inside this app's container. Operators keep 95% of what buyers pay for jobs their node runs. Paid demand on the network is early: earnings depend on what the network asks for and vary, and estimates are not payouts. Live per-job numbers are public at https://c0mpute.com/nodes.
+
+      Open the status page to see the node id, roles and jobs, and to set a public nickname and a payout address. No port forwarding is needed. The first start downloads several GB of models and runtimes.
+
+      Source (MIT): https://github.com/profullstack/c0mpute
+      What the node can touch: https://github.com/profullstack/c0mpute/blob/master/docs/node-safety.md
+  tagline:
+    en_US: Run a node on the c0mpute peer-to-peer compute network
+  title:
+    en_US: c0mpute node
+  tips:
+    before_install:
+      en_US: The node downloads several GB of models and runtimes on first start and runs jobs from the c0mpute network on this device. Earnings vary and are not guaranteed. The status page has no login, so keep port 8737 on your local network.
+  scheme: http
+  index: /
+  port_map: "8737"
