@@ -1,0 +1,227 @@
+name: mediary-scout
+services:
+  mediary-scout:
+    image: ghcr.io/fancydirty/mediary-scout:latest
+    container_name: mediary-scout
+    restart: unless-stopped
+    depends_on:
+      mediary-scout-db:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ ! -s /app/data/.worker-secret ]; then
+          (umask 077 && node -p "require('node:crypto').randomBytes(32).toString('hex')" > /app/data/.worker-secret.tmp)
+          mv /app/data/.worker-secret.tmp /app/data/.worker-secret
+        fi
+        MEDIA_TRACK_WORKER_SECRET="$(cat /app/data/.worker-secret)"
+        [ -n "$$MEDIA_TRACK_WORKER_SECRET" ]
+        export MEDIA_TRACK_WORKER_SECRET
+        password="$(cat /run/mediary/password)"
+        [ -n "$$password" ]
+        export MEDIA_TRACK_POSTGRES_URL="postgres://mediatrack:$$password@mediary-scout-db:5432/mediatrack"
+        exec node apps/web/server.js
+    environment:
+      MEDIA_TRACK_SEARCH_PROVIDER: tmdb
+      MEDIA_TRACK_WORKFLOW_ADAPTER: connector
+      MEDIA_TRACK_EXA_MCP: "1"
+      MEDIA_TRACK_STORAGE_ADAPTER: "115"
+      MEDIA_TRACK_AGENT_ADAPTER: vercel-ai
+      MEDIA_TRACK_DEMO_SEED: "0"
+      MEDIA_TRACK_DATA_DIR: /app/data
+      MEDIA_TRACK_REMOTE_ACCESS: "0"
+      MEDIA_TRACK_TAILNET: "0"
+    ports:
+      - target: 3000
+        published: "3317"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/mediary-scout/data
+        target: /app/data
+      - type: bind
+        source: /DATA/AppData/mediary-scout/db-secret
+        target: /run/mediary
+        read_only: true
+    networks:
+      - mediary-scout
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    x-casaos:
+      ports:
+        - container: "3000"
+          description:
+            en_US: Web interface (HTTP, trusted LAN only)
+            zh_CN: 网页管理端口（HTTP，仅限可信局域网）
+      volumes:
+        - container: /app/data
+          description:
+            en_US: Application data and workflow secret
+            zh_CN: 应用数据和工作流密钥
+        - container: /run/mediary
+          description:
+            en_US: Database password (read-only)
+            zh_CN: 数据库密码（只读）
+      envs:
+        - container: MEDIA_TRACK_SEARCH_PROVIDER
+          description:
+            en_US: Movie and TV metadata provider
+            zh_CN: 影视元数据来源
+        - container: MEDIA_TRACK_WORKFLOW_ADAPTER
+          description:
+            en_US: Connector for scheduled episode checks
+            zh_CN: 定时追更使用的连接器
+        - container: MEDIA_TRACK_EXA_MCP
+          description:
+            en_US: Enable web research for Cue
+            zh_CN: 允许影伴 Cue 联网查询
+        - container: MEDIA_TRACK_STORAGE_ADAPTER
+          description:
+            en_US: Default cloud drive provider
+            zh_CN: 默认网盘服务
+        - container: MEDIA_TRACK_AGENT_ADAPTER
+          description:
+            en_US: AI adapter for Cue
+            zh_CN: 影伴 Cue 使用的 AI 适配器
+        - container: MEDIA_TRACK_DEMO_SEED
+          description:
+            en_US: Populate a new library with sample data
+            zh_CN: 在新片库中添加示例数据
+        - container: MEDIA_TRACK_DATA_DIR
+          description:
+            en_US: Application data directory inside the container
+            zh_CN: 容器内的应用数据目录
+        - container: MEDIA_TRACK_REMOTE_ACCESS
+          description:
+            en_US: Enable built-in remote access
+            zh_CN: 启用内置远程访问
+        - container: MEDIA_TRACK_TAILNET
+          description:
+            en_US: Enable built-in Tailscale support
+            zh_CN: 启用内置 Tailscale 支持
+
+  mediary-scout-db:
+    image: postgres:16-alpine
+    container_name: mediary-scout-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mediatrack
+      POSTGRES_USER: mediatrack
+      POSTGRES_PASSWORD_FILE: /run/mediary/password
+    # Generate a separate password for each installation and reuse it on upgrades.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        set -o pipefail
+        if [ ! -s /run/mediary/password ]; then
+          (umask 077 && head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > /run/mediary/password.tmp)
+          chown postgres:postgres /run/mediary/password.tmp
+          mv /run/mediary/password.tmp /run/mediary/password
+        fi
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - type: bind
+        source: /DATA/AppData/mediary-scout/postgres
+        target: /var/lib/postgresql/data
+      - type: bind
+        source: /DATA/AppData/mediary-scout/db-secret
+        target: /run/mediary
+    networks:
+      - mediary-scout
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mediatrack", "-d", "mediatrack"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    x-casaos:
+      volumes:
+        - container: /var/lib/postgresql/data
+          description:
+            en_US: PostgreSQL data
+            zh_CN: PostgreSQL 数据
+        - container: /run/mediary
+          description:
+            en_US: Generated database password (back up with the database)
+            zh_CN: 自动生成的数据库密码（请与数据库一起备份）
+      envs:
+        - container: POSTGRES_DB
+          description:
+            en_US: Database name
+            zh_CN: 数据库名称
+        - container: POSTGRES_USER
+          description:
+            en_US: Database user
+            zh_CN: 数据库用户
+        - container: POSTGRES_PASSWORD_FILE
+          description:
+            en_US: Path to the generated password file
+            zh_CN: 自动生成的密码文件路径
+
+networks:
+  mediary-scout:
+    driver: bridge
+
+x-casaos:
+  id: com.cp0204.mediary-scout
+  store_app_id: mediary-scout
+  main: mediary-scout
+  architectures:
+    - amd64
+    - arm64
+  category: Media
+  author: fancydirty
+  developer: fancydirty
+  title:
+    en_US: Mediary Scout
+    zh_CN: 巡影 Mediary
+  tagline:
+    en_US: Organize and play movies and TV shows from your cloud drives
+    zh_CN: 把多个网盘里的电影和剧集整理成一座私人影院
+  description:
+    en_US: |-
+      Browse movies and TV shows from six supported cloud drive services in one library. Choose a version, pick subtitles and resume playback in a browser or a compatible media player without mounting the drives on your NAS.
+
+      Connect a search service to check for missing episodes on a schedule. With a configured AI model, Cue can help identify a title from a plot detail or find another version of an episode.
+
+      The standalone server is free to use. Mediary Sync is an optional paid service for syncing multiple devices.
+    zh_CN: |-
+      把六种网盘中的电影和剧集整理到同一片库。无需在 NAS 上挂载网盘，即可挑选版本和字幕，在浏览器或兼容的播放器中继续观看。
+
+      接入搜索服务后，巡影会按计划检查缺集。配置 AI 模型后，还可以请影伴 Cue 根据剧情线索查片名，或为某一集查找其他版本。
+
+      自部署服务器可免费独立使用。多设备同步服务 Mediary Sync 按需付费开通。
+  tips:
+    before_install:
+      en_US: |-
+        Use a trusted LAN only. Local users can manage this instance without a password. Do not expose the web port to the internet.
+
+        Connect a supported cloud drive, then enable direct playback under Settings → Playback for browser or external player access. Use the app store for updates. Back up the data (including .worker-secret), postgres and db-secret directories together.
+      zh_CN: |-
+        仅限可信局域网使用。局域网内可免密管理此实例，请勿将网页端口暴露到公网。
+
+        连接网盘后，在「设置 → 播放」开启「启用私人影院直连」，即可使用浏览器或外部播放器观看。请通过应用商店更新，并一同备份 data（含 .worker-secret）、postgres 和 db-secret 目录。
+  icon: https://raw.githubusercontent.com/fancydirty/mediary-scout/v2027.01.01/apps/desktop/build/icon.png
+  thumbnail: https://updates.mediaryscout.app/press/mediary-2-hero.png
+  screenshot_link:
+    - https://updates.mediaryscout.app/press/mediary-2-cue.png
+    - https://updates.mediaryscout.app/press/mediary-2-multidrive-patrol.png
+  scheme: http
+  port_map: "3317"
+  index: /
+  version: "2027.1.1"
+  update_at: "2027-01-01"
+  release_notes:
+    en_US: Initial store package with PostgreSQL 16 and a separate workflow secret.
+    zh_CN: 首次上架，随附 PostgreSQL 16 并独立生成工作流密钥。
+  website: https://mediaryscout.app
+  repo: https://github.com/fancydirty/mediary-scout
+  support: https://github.com/fancydirty/mediary-scout/issues
+  docs: https://github.com/fancydirty/mediary-scout/blob/main/README.en.md
