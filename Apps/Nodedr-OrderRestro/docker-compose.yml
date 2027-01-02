@@ -23,7 +23,7 @@ services:
       - nodedr-restaurant-pos
 
   backend:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.45.0
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.59.5
     container_name: nodedr-restaurant-pos-backend
     hostname: nodedr-restaurant-pos-backend
     restart: unless-stopped
@@ -85,7 +85,7 @@ services:
             en_US: Auto-generated login security key. Created automatically on first launch — leave it alone.
 
   web:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.45.0
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.59.5
     container_name: nodedr-restaurant-pos-web
     hostname: nodedr-restaurant-pos-web
     restart: unless-stopped
@@ -110,7 +110,7 @@ services:
   # own hardened updater is published by .github/workflows/docker-publish.yml;
   # :edge tracks master until the next version tag publishes a pinned tag.
   updater:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-updater:1.45.0
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-updater:1.59.5
     container_name: nodedr-restaurant-pos-updater
     hostname: nodedr-restaurant-pos-updater
     restart: unless-stopped
@@ -178,15 +178,20 @@ x-casaos:
         `/DATA/AppData/nodedr-restaurant-pos/`, following CasaOS/ZimaOS's
         standard backup/restore convention.
 
-        After install, sign up for a new restaurant account from the app's
-        `/signup` page — no manual configuration or demo data needed.
+        After install, sign up for a new restaurant account on the `/signup`
+        page. A new install asks for a one-time setup token, printed in the
+        log of the backend container.
   index: /
   scheme: http
   port_map: "1995"
-  version: "1.45.0"
-  update_at: "2026-11-25"
+  version: "1.59.5"
+  update_at: "2027-01-02"
   release_notes:
     en_US: |-
+      1.59.5: security fixes (webhooks and API keys limited to what the key may see, guest order replies trimmed,
+      live sessions re-checked, audit findings closed), patched dependencies, bar bottle and pour sizes, a shorter
+      guided setup and more. Database migrations are applied automatically on update; back up first.
+
       1.45.0: expense approvals and a petty cash box, purchase returns with supplier credit and a price variance report, split billing (split an open bill by line or quantity), a customer delivery tracking link, a balanced double-entry journal export, longer report ranges, and Brazilian Portuguese. Database migrations are applied automatically on update; back up first.
 
       1.44.0: Reports rebuilt. Daily sales now has a totals line and opens every bill of a day; a new All bills (day book) report lists each invoice with time, payment, discount, tax, refunds and who billed it, and exports to Excel, PDF or CSV. Order history can be searched by any date range, and an admin can delete a finished bill from its detail window (password asked, a record stays in the Audit Log). The Audit Log can be exported and is now permanent: nobody, admins included, can edit or delete entries. One additive database migration.
